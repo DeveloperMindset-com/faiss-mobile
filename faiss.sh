@@ -160,18 +160,18 @@ function framework() {
     command+=" -output $(readlink -f "$FRAMEWORK_OUTPUT")"
     command_c+=" -output $(readlink -f "$FRAMEWORK_C_OUTPUT")"
 
-    $command
-    $command_c
+    $command || return 1
+    $command_c || return 1
 
-    ditto -c -k --sequesterRsrc --keepParent "$FRAMEWORK_OUTPUT" "$FRAMEWORK_OUTPUT.zip"
-    ditto -c -k --sequesterRsrc --keepParent "$FRAMEWORK_C_OUTPUT" "$FRAMEWORK_C_OUTPUT.zip"
-    # openssl dgst -sha256 "$XCFRAMEWORK_FOLDER.zip"
+    ditto -c -k --sequesterRsrc --keepParent "$FRAMEWORK_OUTPUT" "$FRAMEWORK_OUTPUT.zip" || return 1
+    ditto -c -k --sequesterRsrc --keepParent "$FRAMEWORK_C_OUTPUT" "$FRAMEWORK_C_OUTPUT.zip" || return 1
+    python3 "$ROOT/extra/verify_apple_zip.py" "$FRAMEWORK_OUTPUT.zip" "$FRAMEWORK_C_OUTPUT.zip" || return 1
 
-    CHECKSUM=$(swift package compute-checksum "$FRAMEWORK_OUTPUT.zip")
+    CHECKSUM=$(swift package compute-checksum "$FRAMEWORK_OUTPUT.zip") || return 1
     echo $CHECKSUM >$CHECKSUM_FILE
     echo "$NAME - $CHECKSUM"
 
-    CHECKSUM_C=$(swift package compute-checksum "$FRAMEWORK_C_OUTPUT.zip")
+    CHECKSUM_C=$(swift package compute-checksum "$FRAMEWORK_C_OUTPUT.zip") || return 1
     echo $CHECKSUM_C >$CHECKSUM_C_FILE
     echo "$NAME_C $CHECKSUM"
 
