@@ -114,12 +114,16 @@ jobs:
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y ninja-build
 
+      - name: Read OpenBLAS version
+        id: openblas
+        run: echo "version=$(grep '^OPENBLAS_VERSION=' faiss-android.sh | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+
       - name: Cache OpenBLAS build
         id: cache-openblas
         uses: actions/cache@v4
         with:
           path: build-android/openblas/install/${{ matrix.abi }}
-          key: openblas-0.3.28-notest-${{ matrix.abi }}-ndk${{ steps.ndk.outputs.version }}
+          key: openblas-${{ steps.openblas.outputs.version }}-notest-${{ matrix.abi }}-ndk${{ steps.ndk.outputs.version }}
 
       - name: Build FAISS for ${{ matrix.abi }}
         run: ./faiss-android.sh build --abi=${{ matrix.abi }} --ndk=${{ steps.ndk.outputs.path }}
