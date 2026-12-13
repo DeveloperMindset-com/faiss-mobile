@@ -3,8 +3,8 @@ import PackageDescription
 
 let version = "1.16.1"
 // checksums are updated automatically by ./faiss.sh build
-let checksum = "0000000000000000000000000000000000000000000000000000000000000000"
-let checksum_c = "0000000000000000000000000000000000000000000000000000000000000000"
+let checksum = "0f164fba8eaeed0bbf9bfc59f2b43ec0424250dac0499d42cd8eba1b9541be36"
+let checksum_c = "d6d7052f02d8f2a22b1b844f84918f8a98e8a0006432b9181e90805408f858d6"
 
 let package = Package(
     name: "FAISS",
