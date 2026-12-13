@@ -1,7 +1,7 @@
 // swift-tools-version:5.9
 import PackageDescription
 
-let version = "1.14.1"
+let version = "1.16.1"
 // checksums are updated automatically by ./faiss.sh build
 let checksum = "0000000000000000000000000000000000000000000000000000000000000000"
 let checksum_c = "0000000000000000000000000000000000000000000000000000000000000000"
@@ -9,10 +9,10 @@ let checksum_c = "00000000000000000000000000000000000000000000000000000000000000
 let package = Package(
     name: "FAISS",
     platforms: [
-        .macOS(.v13),
-        .iOS(.v13),
-        .tvOS(.v13),
-        .watchOS(.v6),
+        .macOS(.v12),
+        .iOS(.v15),
+        .tvOS(.v15),
+        .watchOS(.v9),
         .visionOS(.v1)
     ],
     products: [

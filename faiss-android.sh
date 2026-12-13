@@ -3,7 +3,7 @@ set -eo pipefail
 
 NAME="faiss"
 NAME_C="faiss_c"
-VERSION="1.14.1"
+VERSION="1.16.1"
 DIST="dist-android"
 BUILD="build-android"
 CPU_CORES=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
@@ -133,6 +133,7 @@ function configure_faiss() {
         -DBUILD_SHARED_LIBS=OFF \
         -DBUILD_TESTING=OFF \
         -DFAISS_ENABLE_GPU=OFF \
+        -DFAISS_ENABLE_METAL=OFF \
         -DFAISS_ENABLE_PYTHON=OFF \
         -DFAISS_ENABLE_C_API=ON \
         -DCMAKE_WARN_DEPRECATED=0 \

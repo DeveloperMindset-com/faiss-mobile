@@ -6,7 +6,7 @@ This library provides means to compile and distribute FAISS library for mobile a
 
 ## Version
 
-Latest supported version of FAISS is [1.14.1](https://github.com/facebookresearch/faiss/releases/tag/v1.14.1).
+Latest supported version of FAISS is [1.16.1](https://github.com/facebookresearch/faiss/releases/tag/v1.16.1).
 
 ## Supported platforms
 
@@ -403,8 +403,8 @@ SPM version points to both libraries `FAISS` in C++ and its C version `FAISS_C`.
 In your `Podfile` you can add this library using this syntax:
 
 ```ruby
-pod 'FAISS', :git => 'https://github.com/DeveloperMindset-com/faiss-mobile.git', :tag => 'v1.14.1'
-pod 'FAISS_C', :git => 'https://github.com/DeveloperMindset-com/faiss-mobile.git', :tag => 'v1.14.1'
+pod 'FAISS', :git => 'https://github.com/DeveloperMindset-com/faiss-mobile.git', :tag => 'v1.16.1'
+pod 'FAISS_C', :git => 'https://github.com/DeveloperMindset-com/faiss-mobile.git', :tag => 'v1.16.1'
 ```
 
 ### Carthage
@@ -412,24 +412,26 @@ pod 'FAISS_C', :git => 'https://github.com/DeveloperMindset-com/faiss-mobile.git
 In `Cartfile` add following:
 
 ```ruby
-binary "https://raw.githubusercontent.com/DeveloperMindset-com/faiss-mobile/master/carthage/faiss-static-xcframework.json" ~> 1.14.1
+binary "https://raw.githubusercontent.com/DeveloperMindset-com/faiss-mobile/master/carthage/faiss-static-xcframework.json" ~> 1.16.1
 ```
 
 Slightly different for a C version:
 
 ```ruby
-binary "https://raw.githubusercontent.com/DeveloperMindset-com/faiss-mobile/master/carthage/faiss-c-static-xcframework.json" ~> 1.14.1
+binary "https://raw.githubusercontent.com/DeveloperMindset-com/faiss-mobile/master/carthage/faiss-c-static-xcframework.json" ~> 1.16.1
 ```
 
 ## Releases
 
-Release management works using [gh](https://cli.github.com/manual/installation).
+Releases are created by the `Build & Release` workflow. Bump the version in `faiss.sh`, `faiss-android.sh`, `Package.swift`, both podspecs and `FAISS_VERSION` in `.github/workflows/build.yml`, merge to `master`, then run:
 
 ```shell
-brew install gh tree
+gh workflow run build.yml --ref master -f create_release=true
 ```
 
-To release a draft:
+The workflow builds and verifies the xcframeworks, computes their checksums, commits them to `Package.swift` and the Carthage JSON files, tags that commit as `v<version>`, and creates a draft release with exactly those files. Review and publish the draft afterwards. Don't push `v*` tags by hand: a tag created before the checksums are committed points at a manifest that SwiftPM can't use.
+
+To release a draft locally with [gh](https://cli.github.com/manual/installation) instead (`brew install gh tree`), run `./faiss.sh build`, commit and push the updated `Package.swift`, podspecs and Carthage files, then:
 
 ```shell
 ./faiss.sh release

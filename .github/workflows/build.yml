@@ -1,9 +1,9 @@
 name: Build & Release
 
+# Releases are only created via workflow_dispatch: the release job computes the
+# checksums from the built archives, commits them to Package.swift and then tags
+# that commit, so the tag always points at a manifest matching the uploaded files.
 on:
-  push:
-    tags:
-      - 'v*'
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -14,25 +14,36 @@ on:
         default: false
 
 env:
-  FAISS_VERSION: '1.14.1'
+  FAISS_VERSION: '1.16.1'
 
 jobs:
   build-apple:
     name: Build Apple platforms
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app
+      # deployment targets in faiss.sh are the oldest the current Xcode supports
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
 
       - name: Install dependencies
         run: brew install cmake tree node
 
       - name: Build xcframeworks
         run: ./faiss.sh build
+
+      - name: Upload build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-build-logs
+          path: logs/
 
       - name: Verify Swift macOS example compiles
         run: |
@@ -175,11 +186,22 @@ jobs:
     name: Create Release
     runs-on: ubuntu-latest
     needs: [build-apple, package-android]
-    if: ${{ !cancelled() && needs.build-apple.result == 'success' && needs.package-android.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release)) }}
+    if: ${{ !cancelled() && needs.build-apple.result == 'success' && needs.package-android.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.create_release }}
+    concurrency: release
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check tag is new
+        run: |
+          TAG="v$FAISS_VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG already exists, bump FAISS_VERSION before releasing"
+            exit 1
+          fi
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -191,26 +213,68 @@ jobs:
           mkdir -p release
           cp artifacts/faiss-xcframework/faiss.xcframework.zip release/
           cp artifacts/faiss-c-xcframework/faiss_c.xcframework.zip release/
-          find artifacts/apple-checksums -name "*.sha256" -exec cp {} release/ \;
           cp artifacts/faiss-android-aar/faiss-android.aar release/
           ls -lh release/
 
-      - name: Read checksums
+      - name: Verify xcframework archives
+        run: |
+          EXPECTED=$(bash -c 'eval "$(grep "^PLATFORMS=" faiss.sh)"; echo ${#PLATFORMS[@]}')
+          for PAIR in faiss.xcframework:libfaiss.a faiss_c.xcframework:libfaiss_c.a; do
+            NAME=${PAIR%%:*}
+            LIBRARY=${PAIR##*:}
+            ZIP="release/$NAME.zip"
+            ENTRIES=$(unzip -Z1 "$ZIP")
+            if ! echo "$ENTRIES" | grep -qx "$NAME/Info.plist"; then
+              echo "::error::$ZIP has no $NAME/Info.plist"
+              exit 1
+            fi
+            COUNT=$(echo "$ENTRIES" | grep -c "/$LIBRARY\$" || true)
+            if [ "$COUNT" -ne "$EXPECTED" ]; then
+              echo "::error::$ZIP contains $COUNT/$EXPECTED copies of $LIBRARY"
+              exit 1
+            fi
+            echo "$ZIP: Info.plist + $COUNT x $LIBRARY"
+          done
+
+      - name: Compute checksums
         id: checksums
         run: |
-          CHECKSUM=$(cat release/faiss.xcframework.sha256 2>/dev/null || echo "N/A")
-          CHECKSUM_C=$(cat release/faiss_c.xcframework.sha256 2>/dev/null || echo "N/A")
+          CHECKSUM=$(sha256sum release/faiss.xcframework.zip | cut -d' ' -f1)
+          CHECKSUM_C=$(sha256sum release/faiss_c.xcframework.zip | cut -d' ' -f1)
+          echo "$CHECKSUM" > release/faiss.xcframework.sha256
+          echo "$CHECKSUM_C" > release/faiss_c.xcframework.sha256
           echo "faiss=$CHECKSUM" >> "$GITHUB_OUTPUT"
           echo "faiss_c=$CHECKSUM_C" >> "$GITHUB_OUTPUT"
 
-      - name: Get version from tag
-        id: version
-        run: echo "version=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+      - name: Update manifests
+        env:
+          CHECKSUM: ${{ steps.checksums.outputs.faiss }}
+          CHECKSUM_C: ${{ steps.checksums.outputs.faiss_c }}
+        run: |
+          sed -i "s/^let version = \".*\"/let version = \"$FAISS_VERSION\"/" Package.swift
+          sed -i "s/^let checksum = \".*\"/let checksum = \"$CHECKSUM\"/" Package.swift
+          sed -i "s/^let checksum_c = \".*\"/let checksum_c = \"$CHECKSUM_C\"/" Package.swift
+          node extra/update-carthage.js "$FAISS_VERSION"
+
+          grep -qx "let checksum = \"$CHECKSUM\"" Package.swift
+          grep -qx "let checksum_c = \"$CHECKSUM_C\"" Package.swift
+          git diff
+
+      - name: Commit manifests and tag
+        run: |
+          TAG="v$FAISS_VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Package.swift carthage/
+          git commit -m "Release $TAG"
+          git tag "$TAG"
+          git push --atomic origin "HEAD:refs/heads/${{ github.ref_name }}" "refs/tags/$TAG"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ steps.version.outputs.version }}
+          tag_name: v${{ env.FAISS_VERSION }}
+          name: v${{ env.FAISS_VERSION }}
           draft: true
           generate_release_notes: true
           body: |
@@ -230,7 +294,7 @@ jobs:
 
             #### CocoaPods
             ```ruby
-            pod 'FAISS', :git => 'https://github.com/DeveloperMindset-com/faiss-mobile.git', :tag => '${{ steps.version.outputs.version }}'
+            pod 'FAISS', :git => 'https://github.com/DeveloperMindset-com/faiss-mobile.git', :tag => 'v${{ env.FAISS_VERSION }}'
             ```
 
             ### Android
@@ -242,4 +306,6 @@ jobs:
           files: |
             release/faiss.xcframework.zip
             release/faiss_c.xcframework.zip
+            release/faiss.xcframework.sha256
+            release/faiss_c.xcframework.sha256
             release/faiss-android.aar
