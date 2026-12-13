@@ -15,45 +15,65 @@ class AppleArchiveTests(unittest.TestCase):
 
     def make_archive(self, name="faiss", mode="valid"):
         root = name + ".xcframework/"
+        filename = f"lib{name}.a"
         with ZipFile(self.path, "w") as archive:
             archive.writestr(root, b"")
             if mode == "empty":
                 return
             libraries = []
-            for identifier in ["ios-arm64", "macos-arm64"]:
-                filename = f"lib{name}.a"
+            for identifier in ("ios-arm64", "macos-arm64"):
                 libraries.append(dict(LibraryIdentifier=identifier, LibraryPath=filename))
-                if identifier == "macos-arm64" and mode == "missing":
-                    continue
-                payload = b"" if mode == "zero" else b"synthetic payload"
+                if identifier == "macos-arm64":
+                    if mode == "missing":
+                        continue
+                    if mode == "wrong-directory":
+                        identifier = "stale"
+                payload = b"" if mode == "zero" else b"sample archive"
                 archive.writestr(root + identifier + "/" + filename, payload)
-            if mode == "no-slices":
-                libraries = []
-            if mode == "duplicate":
-                libraries.append(libraries[0])
+            if mode == "duplicate-id":
+                libraries[1] = libraries[0]
+            if mode == "extra":
+                archive.writestr(root + "extra/" + filename, b"stale")
+            if mode == "wrong-path":
+                libraries[1]["LibraryPath"] = "other.a"
             archive.writestr(root + "Info.plist", plistlib.dumps(dict(AvailableLibraries=libraries)))
 
-    def test_valid_pair(self):
+    def check(self, name="faiss", expected=2):
+        verify(self.path, f"{name}.xcframework", f"lib{name}.a", expected)
+
+    def test_valid_archives(self):
         for name in ("faiss", "faiss_c"):
             with self.subTest(name=name):
                 self.make_archive(name)
-                verify(self.path, name)
+                self.check(name)
 
-    def test_rejects_an_empty_directory_for_either_target(self):
+    def test_empty_bundle(self):
         for name in ("faiss", "faiss_c"):
             with self.subTest(name=name):
                 self.make_archive(name, "empty")
                 with self.assertRaisesRegex(ValueError, "Info.plist"):
-                    verify(self.path, name)
+                    self.check(name)
 
-    def test_checks_all_declared_slices(self):
-        for mode in ("missing", "zero", "no-slices", "duplicate"):
+    def test_slices_must_match_manifest(self):
+        for mode in ("missing", "zero", "wrong-directory", "extra", "duplicate-id", "wrong-path"):
             with self.subTest(mode=mode):
                 self.make_archive(mode=mode)
                 with self.assertRaises(ValueError):
-                    verify(self.path, "faiss")
+                    self.check()
+
+    def test_slice_count_matches_build(self):
+        self.make_archive()
+        with self.assertRaisesRegex(ValueError, "expected 3 slices"):
+            self.check(expected=3)
+
+    def test_damaged_payload(self):
+        self.make_archive()
+        data = self.path.read_bytes().replace(b"sample archive", b"broken archive", 1)
+        self.path.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            self.check()
 
     def test_swapped_archives(self):
         self.make_archive("faiss_c")
         with self.assertRaisesRegex(ValueError, "Info.plist"):
-            verify(self.path, "faiss")
+            self.check()

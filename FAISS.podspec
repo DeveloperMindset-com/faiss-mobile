@@ -1,5 +1,5 @@
 Pod::Spec.new do |s|
-  version              = "1.14.1"
+  version              = "1.16.1"
   s.name               = "FAISS"
   s.version            = "#{version}"
   s.description        = "Faiss is a library — developed by Facebook AI — that enables efficient similarity search. So, given a set of vectors, we can index them using Faiss — then using another vector (the query vector), we search for the most similar vectors within the index."
@@ -16,10 +16,10 @@ Pod::Spec.new do |s|
     ./faiss.sh --version="#{version}"
   CMD
 
-  s.ios.deployment_target         = "13.0"
-  s.osx.deployment_target         = "13.0"
-  s.tvos.deployment_target        = "13.0"
-  s.watchos.deployment_target     = "6.0"
+  s.ios.deployment_target         = "15.0"
+  s.osx.deployment_target         = "12.0"
+  s.tvos.deployment_target        = "15.0"
+  s.watchos.deployment_target     = "9.0"
   s.visionos.deployment_target    = "1.0"
   s.vendored_frameworks           = "dist/faiss.xcframework"
   s.requires_arc                  = false

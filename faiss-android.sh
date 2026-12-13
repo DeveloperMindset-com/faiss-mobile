@@ -3,11 +3,11 @@ set -eo pipefail
 
 NAME="faiss"
 NAME_C="faiss_c"
-VERSION="1.14.1"
+VERSION="1.16.1"
 DIST="dist-android"
 BUILD="build-android"
 CPU_CORES=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
-OPENBLAS_VERSION="0.3.28"
+OPENBLAS_VERSION="0.3.34"
 
 ABIS=("arm64-v8a" "x86_64" "x86")
 API_LEVEL=24
@@ -58,7 +58,7 @@ function download_openblas() {
     cd "$ROOT/$BUILD"
 
     if [ ! -d "OpenBLAS" ]; then
-        curl -L -o "openblas.tar.gz" \
+        curl -fL -o "openblas.tar.gz" \
             "https://github.com/OpenMathLib/OpenBLAS/releases/download/v$OPENBLAS_VERSION/OpenBLAS-$OPENBLAS_VERSION.tar.gz"
         mkdir -p OpenBLAS
         tar xf openblas.tar.gz --strip-components=1 -C OpenBLAS
@@ -133,6 +133,7 @@ function configure_faiss() {
         -DBUILD_SHARED_LIBS=OFF \
         -DBUILD_TESTING=OFF \
         -DFAISS_ENABLE_GPU=OFF \
+        -DFAISS_ENABLE_METAL=OFF \
         -DFAISS_ENABLE_PYTHON=OFF \
         -DFAISS_ENABLE_C_API=ON \
         -DCMAKE_WARN_DEPRECATED=0 \
